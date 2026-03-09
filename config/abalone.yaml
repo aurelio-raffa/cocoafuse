@@ -1,0 +1,80 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        abalone-dir: outputs/abalone
+        moe-dir: outputs/abalone/moe
+        moe-inference-dir: outputs/abalone/moe/inference
+        moe-plots-dir: outputs/abalone/moe/plots
+        cocoafuse-dir: outputs/abalone/cocoafuse
+        cocoafuse-inference-dir: outputs/abalone/cocoafuse/inference
+        cocoafuse-plots-dir: outputs/abalone/cocoafuse/plots
+
+#    - load:
+#        output-path: outputs/abalone
+#        example: abalone
+#        log-target-transform: false
+#
+#    # MoE
+#    - fit:
+#        input-path: outputs/abalone/train_data.csv
+#        output-path: outputs/abalone/moe/inference
+#        model-type: MoERegressor
+#        m: 4
+#        embedding: Nystroem
+#        n-components: 30
+#        gamma: 1.0
+#        random-state: 42
+#        posterior-samples: 1000
+#        thinning: 5
+#        num-chains: 12
+#        generate-query-points: false
+#        query-points-path: outputs/abalone/test_data.csv
+
+    - plots:
+        data-path: outputs/abalone/train_data.csv
+        inference-path: outputs/abalone/moe/inference
+        output-path: outputs/abalone/moe/plots
+        test-path: outputs/abalone/test_data.csv
+        model-type: MoERegressor
+        display-coordinate: x.length
+        display-coordinate-index: 0
+        target: y.rings
+        plot-prior: false
+        traceplot-legends: false
+        show-plots: true
+
+    # CoCoAFusE
+    - fit:
+        input-path: outputs/abalone/train_data.csv
+        output-path: outputs/abalone/cocoafuse/inference
+        model-type: CoCoAFusE
+        m: 4
+        embedding: Nystroem
+        n-components: 30
+        gamma: 1.0
+        random-state: 42
+        posterior-samples: 1000
+        thinning: 5
+        num-chains: 12
+        generate-query-points: false
+        query-points-path: outputs/abalone/test_data.csv
+
+    - plots:
+        data-path: outputs/abalone/train_data.csv
+        inference-path: outputs/abalone/cocoafuse/inference
+        output-path: outputs/abalone/cocoafuse/plots
+        test-path: outputs/abalone/test_data.csv
+        model-type: CoCoAFusE
+        display-coordinate: x.length
+        display-coordinate-index: 0
+        target: y.rings
+        plot-prior: false
+        traceplot-legends: true
+        show-plots: true
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0

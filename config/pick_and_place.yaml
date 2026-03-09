@@ -1,0 +1,228 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        pick_and_place-dir: outputs/pick_and_place
+        moe-dir: outputs/pick_and_place/moe
+        moe-inference-dir: outputs/pick_and_place/moe/inference
+        moe-transformed-dir: outputs/pick_and_place/moe/transformed
+        moe-plots-dir: outputs/pick_and_place/moe/plots
+        cocoafuse-dir: outputs/pick_and_place/cocoafuse
+        cocoafuse-inference-dir: outputs/pick_and_place/cocoafuse/inference
+        cocoafuse-transformed-dir: outputs/pick_and_place/cocoafuse/transformed
+        cocoafuse-plots-dir: outputs/pick_and_place/cocoafuse/plots
+
+    - load:
+        output-path: outputs/pick_and_place
+        example: pick_and_place
+        thin: 5
+        scaling: true
+
+    # TODO: address possible max_treedepths or divergences
+    # fitting
+    - fit:
+        input-path: outputs/pick_and_place
+        output-path: outputs/pick_and_place/moe/inference
+        model-type: MoE
+        feature-prefix: in
+        target-prefix: out
+        posterior-samples: 1000
+        thinning: 1
+        num-chains: 4
+        quiet: false
+        n-experts: 2
+        formulation: heteroschedastic
+        feature-degree: 1
+        degree: 2
+        theta-means: "[[0.0, 0.0, -1.0, 0.0], [-0.5, 0.3, -0.2, 0.0]]"
+        theta-sigmas: "[0.0001, 0.05]"
+        sigmas-log-means-low: -5
+        sigmas-log-means-high: -2.5
+        sigmas-log-sigmas: 0.005
+        # let our variables be called
+        # x0 = in.y, x1 = in.u, x2 = in.yd, x3 = in.ud
+        # polynomial features returns a positional embedding of this form:
+        # ['1', 'x0', 'x1', 'x2', 'x3', 'x0^2', 'x0 x1', 'x0 x2', 'x0 x3', 'x1^2', 'x1 x2', 'x1 x3', 'x2^2', 'x2 x3', 'x3^2']
+        # more at https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.PolynomialFeatures.html#sklearn.preprocessing.PolynomialFeatures.get_feature_names_out
+        alphas-coef-means: "
+        [
+            [2.5, 2.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -20.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ]
+        "
+        alphas-coef-sigmas: "
+        [
+            [0.1, 0.1, 0.25, 0.25, 0.25, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.05, 0.05],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ]
+        "
+        fit-expert-intercept: false
+        iter-warmup: 200
+        max-treedepth: 15
+        adapt-delta: 0.9
+        init-method: pmle
+
+    - fit:
+        input-path: outputs/pick_and_place
+        output-path: outputs/pick_and_place/cocoafuse/inference
+        model-type: CoCoAFusE
+        feature-prefix: in
+        target-prefix: out
+        posterior-samples: 1000
+        thinning: 1
+        num-chains: 4
+        quiet: false
+        n-experts: 2
+        formulation: heteroschedastic
+        feature-degree: 1
+        degree: 2
+        theta-means: "[[0.0, 0.0, -1.0, 0.0], [-0.5, 0.3, -0.2, 0.0]]"
+        theta-sigmas: "[0.0001, 0.05]"
+        sigmas-log-means-low: -5
+        sigmas-log-means-high: -2.5
+        sigmas-log-sigmas: 0.005
+        # see the explanation above to set these
+        alphas-coef-means: "
+        [
+            [2.5, 2.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -20.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ]
+        "
+        alphas-coef-sigmas: "
+        [
+            [0.1, 0.1, 0.25, 0.25, 0.25, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.05, 0.05],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ]
+        "
+        betas-coef-means: "[0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 20.0, 0.0, 0.0]"
+        betas-coef-sigmas: "[0.1, 0.1, 0.25, 0.25, 0.25, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05]"
+        fit-expert-intercept: false
+        iter-warmup: 200
+        max-treedepth: 15
+        adapt-delta: 0.9
+        init-method: pmle
+
+    # evaluation
+    - evaluate:
+        data-path: outputs/pick_and_place/test_data.csv
+        model-type: MoE
+        model-path: outputs/pick_and_place/moe/inference/model
+        output-path: outputs/pick_and_place/moe/inference
+        feature-prefix: in
+        target-prefix: out
+
+    - evaluate:
+        data-path: outputs/pick_and_place/test_data.csv
+        model-type: CoCoAFusE
+        model-path: outputs/pick_and_place/cocoafuse/inference/model
+        output-path: outputs/pick_and_place/cocoafuse/inference
+        feature-prefix: in
+        target-prefix: out
+
+    # inference
+    - infer:
+        data-path: outputs/pick_and_place/test_data.csv
+        model-path: outputs/pick_and_place/moe/inference/model
+        output-path: outputs/pick_and_place/moe/inference
+        feature-prefix: in
+        sort-coordinate: false
+        display-coordinate-index:
+        query_samples:
+        model-type: MoE
+
+    - infer:
+        data-path: outputs/pick_and_place/test_data.csv
+        model-path: outputs/pick_and_place/cocoafuse/inference/model
+        output-path: outputs/pick_and_place/cocoafuse/inference
+        feature-prefix: in
+        sort-coordinate: false
+        display-coordinate-index:
+        query_samples:
+        model-type: CoCoAFusE
+
+    # transforming
+    - transform:
+        data-path: outputs/pick_and_place/test_data.csv
+        inference-path: outputs/pick_and_place/moe/inference
+        output-path: outputs/pick_and_place/moe/transformed
+        feature-prefix: in
+        target: in.y
+        scale: 0.45180865967005746
+        coefs: "[2.3495524589799097, 0.0, 0.6456974171361269, 0.0]"
+        norm: 2.3495524589799097
+        shift: 1
+        sort-coordinate: false
+
+    - transform:
+        data-path: outputs/pick_and_place/test_data.csv
+        inference-path: outputs/pick_and_place/cocoafuse/inference
+        output-path: outputs/pick_and_place/cocoafuse/transformed
+        feature-prefix: in
+        target: in.y
+        scale: 0.45180865967005746
+        coefs: "[2.3495524589799097, 0.0, 0.6456974171361269, 0.0]"
+        norm: 2.3495524589799097
+        shift: 1
+        sort-coordinate: false
+
+    # plotting
+    - plot:
+        data-path: outputs/pick_and_place/train_data.csv
+        inference-path: outputs/pick_and_place/moe/transformed
+        test-path: outputs/pick_and_place/moe/transformed/data.csv
+        posterior-samples-path: outputs/pick_and_place/moe/inference/posterior_samples.csv
+        output-path: outputs/pick_and_place/moe/plots
+        model-type: MoE
+        display-coordinate:
+        display-coordinate-index:
+        heatmap-bins: 1000
+        gaussian-smoothing: true
+        blur-sigma: 0.2
+        sort-coordinate: false
+        feature-prefix: in
+        target-prefix: out
+        target: in.y
+        x-name: $k$ (sample)
+        y-name: $y_k$
+        true-data-lineplot: true
+        traceplot-legends: true
+        show-train: false
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+
+    # plotting
+    - plot:
+        data-path: outputs/pick_and_place/train_data.csv
+        inference-path: outputs/pick_and_place/cocoafuse/transformed
+        test-path: outputs/pick_and_place/cocoafuse/transformed/data.csv
+        posterior-samples-path: outputs/pick_and_place/cocoafuse/inference/posterior_samples.csv
+        output-path: outputs/pick_and_place/cocoafuse/plots
+        model-type: CoCoAFusE
+        display-coordinate:
+        display-coordinate-index:
+        heatmap-bins: 1000
+        gaussian-smoothing: true
+        blur-sigma: 0.2
+        sort-coordinate: false
+        feature-prefix: in
+        target-prefix: out
+        target: in.y
+        x-name: $k$ (sample)
+        y-name: $y_k$
+        true-data-lineplot: true
+        traceplot-legends: true
+        show-train: false
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+
+#    # TODO: phase-space plots at fixed values for the input (dependency plots)
+## TODO: separate beta from alphas
+
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0

@@ -1,0 +1,92 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        mpg-dir: outputs/mpg
+        moe-dir: outputs/mpg/moe
+        moe-inference-dir: outputs/mpg/moe/inference
+        moe-plots-dir: outputs/mpg/moe/plots
+        cocoafuse-dir: outputs/mpg/cocoafuse
+        cocoafuse-inference-dir: outputs/mpg/cocoafuse/inference
+        cocoafuse-plots-dir: outputs/mpg/cocoafuse/plots
+
+    - load:
+        output-path: outputs/mpg
+        example: mpg
+        log-target-transform: false
+
+    # MoE
+    - tune: # hyperparameter tuning
+        input-path: outputs/mpg
+        output-path: outputs/mpg/moe/inference
+        model-type: MoE
+        trials: 100
+        n-workers: 1
+        cpus-per-worker: 3
+        # tuning options
+        max-experts: 3
+        # other parameters to be saved to the configuration
+        alpha-a-coef-sigmas: 100
+
+    - fit:
+        input-path: outputs/mpg
+        output-path: outputs/mpg/moe/inference
+        model-type: MoE
+        model-config: outputs/mpg/moe/inference/best_parameters.yaml
+        posterior-samples: 5000
+        thinning: 5
+        num-chains: 1
+
+    # CoCoAFusE
+    - tune: # hyperparameter tuning
+        input-path: outputs/mpg
+        output-path: outputs/mpg/cocoafuse/inference
+        model-type: CoCoAFusE
+        trials: 100
+        n-workers: 1
+        cpus-per-worker: 3
+        # tuning options
+        max-experts: 3
+        # other parameters to be saved to the configuration
+        alpha-a-coef-sigmas: 100
+        beta-a-coef-sigmas: 100
+
+    - fit:
+        input-path: outputs/mpg
+        output-path: outputs/mpg/cocoafuse/inference
+        model-type: CoCoAFusE
+        model-config: outputs/mpg/cocoafuse/inference/best_parameters.yaml
+        posterior-samples: 5000
+        thinning: 5
+        num-chains: 1
+
+    # plotting
+    - plot:
+        data-path: outputs/mpg/train_data.csv
+        inference-path: outputs/mpg/moe/inference
+        output-path: outputs/mpg/moe/plots
+        test-path: outputs/mpg/test_data.csv
+        model-type: MoE
+        display-coordinate: x.weight
+        display-coordinate-index: 4
+        target: y.mpg
+        traceplot-legends: false
+        show-plots: false
+
+    - plot:
+        data-path: outputs/mpg/train_data.csv
+        inference-path: outputs/mpg/cocoafuse/inference
+        output-path: outputs/mpg/cocoafuse/plots
+        test-path: outputs/mpg/test_data.csv
+        model-type: CoCoAFusE
+        display-coordinate: x.weight
+        display-coordinate-index: 4
+        target: y.mpg
+        traceplot-legends: true
+        show-plots: false
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0

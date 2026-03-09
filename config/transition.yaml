@@ -1,0 +1,226 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        transition-dir: outputs/transition
+        moe-dir: outputs/transition/moe
+        moe-inference-dir: outputs/transition/moe/inference
+        moe-plots-dir: outputs/transition/moe/plots
+        moe-2ex-dir: outputs/transition/moe2ex
+        moe-2ex-inference-dir: outputs/transition/moe2ex/inference
+        moe-2ex-plots-dir: outputs/transition/moe2ex/plots
+        cocoafuse-dir: outputs/transition/cocoafuse
+        cocoafuse-inference-dir: outputs/transition/cocoafuse/inference
+        cocoafuse-plots-dir: outputs/transition/cocoafuse/plots
+
+    - generate:
+        output-path: outputs/transition
+        n: 1000 # TODO: increase number of instances
+        example: transition
+        figsize-x: 6
+        figsize-y: 3.5
+
+    # tuning
+    - tune: # hyperparameter tuning on the n. of experts
+        input-path: outputs/transition
+        output-path: outputs/transition/moe/inference
+        model-type: MoE
+        trials: 6
+        hold-out: false
+        metric: loo
+        n-workers: 3
+        cpus-per-worker: 4
+        num-chains: 4
+        posterior-samples: 1000
+        # tuning options
+        n-experts-ub: 3
+        degree-ub: 3
+        n-experts-grid-search: true
+        degree-grid-search: true
+        # fixed parameters (to be saved to the configuration)
+        formulation: homoschedastic
+        feature-degree: 1
+        theta-bias-means-low: -5
+        theta-bias-means-high: 5
+        sigmas-log-means: -1.3
+        sigmas-log-sigmas: 0.1
+        embedding: PolynomialFeatures
+        iter-warmup: 100
+        max-treedepth: 15
+        adapt-delta: 0.9
+        init-method: pmle
+
+    - tune: # hyperparameter tuning on the n. of experts
+        input-path: outputs/transition
+        output-path: outputs/transition/cocoafuse/inference
+        model-type: CoCoAFusE
+        trials: 6
+        hold-out: false
+        metric: loo
+        n-workers: 3
+        cpus-per-worker: 4
+        num-chains: 4
+        posterior-samples: 1000
+        # tuning options
+        n-experts-ub: 3
+        degree-ub: 3
+        n-experts-grid-search: true
+        degree-grid-search: true
+        # fixed parameters (to be saved to the configuration)
+        formulation: homoschedastic
+        feature-degree: 1
+        theta-bias-means-low: -5
+        theta-bias-means-high: 5
+        sigmas-log-means: -1.3
+        sigmas-log-sigmas: 0.1
+        embedding: PolynomialFeatures
+        iter-warmup: 100
+        max-treedepth: 15
+        adapt-delta: 0.9
+        init-method: pmle
+
+    # model selection
+    - choose:
+        input-path: outputs/transition/moe/inference/trial_history.csv
+        output-path: outputs/transition/moe/inference
+        metric: loo
+        metric-se: loo_se
+        select-probability: 0.5
+        clip-to-pareto: false
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+        filters: "{\"max\": {\"rhat\": 1.1, \"divergences\": 0}, \"min\": {\"bfmi\": 0.3}}"
+
+    - choose:
+        input-path: outputs/transition/moe/inference/trial_history.csv
+        output-path: outputs/transition/moe2ex/inference
+        metric: loo
+        metric-se: loo_se
+        select-probability: 0.5
+        clip-to-pareto: false
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+        filters: "{\"max\": {\"rhat\": 1.1, \"divergences\": 0, \"config/n_experts\": 2}, \"min\": {\"bfmi\": 0.3}}"
+
+    - choose:
+        input-path: outputs/transition/cocoafuse/inference/trial_history.csv
+        output-path: outputs/transition/cocoafuse/inference
+        metric: loo
+        metric-se: loo_se
+        select-probability: 0.5
+        clip-to-pareto: false
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+        filters: "{\"max\": {\"rhat\": 1.1, \"divergences\": 0}, \"min\": {\"bfmi\": 0.3}}"
+
+    # fitting
+    - fit:
+        input-path: outputs/transition
+        output-path: outputs/transition/moe/inference
+        model-type: MoE
+        model-config: outputs/transition/moe/inference/pareto_best_parameters.yaml
+        posterior-samples: 4000
+        thinning: 1
+        num-chains: 4
+        quiet: false
+
+    - fit:
+        input-path: outputs/transition
+        output-path: outputs/transition/moe2ex/inference
+        model-type: MoE
+        model-config: outputs/transition/moe2ex/inference/pareto_best_parameters.yaml
+        posterior-samples: 4000
+        thinning: 1
+        num-chains: 4
+        quiet: false
+
+    - fit:
+        input-path: outputs/transition
+        output-path: outputs/transition/cocoafuse/inference
+        model-type: CoCoAFusE
+        model-config: outputs/transition/cocoafuse/inference/pareto_best_parameters.yaml
+        posterior-samples: 4000
+        thinning: 1
+        num-chains: 4
+        quiet: false
+
+    # evaluation
+    - evaluate:
+        data-path: outputs/transition/test_data.csv
+        model-type: MoE
+        model-path: outputs/transition/moe/inference/model
+        output-path: outputs/transition/moe/inference
+
+    - evaluate:
+        data-path: outputs/transition/test_data.csv
+        model-type: MoE
+        model-path: outputs/transition/moe2ex/inference/model
+        output-path: outputs/transition/moe2ex/inference
+
+    - evaluate:
+        data-path: outputs/transition/test_data.csv
+        model-type: CoCoAFusE
+        model-path: outputs/transition/cocoafuse/inference/model
+        output-path: outputs/transition/cocoafuse/inference
+
+    # inference
+    - infer:
+        data-path: outputs/transition/test_data.csv
+        model-path: outputs/transition/moe/inference/model
+        output-path: outputs/transition/moe/inference
+        model-type: MoE
+
+    - infer:
+        data-path: outputs/transition/test_data.csv
+        model-path: outputs/transition/moe2ex/inference/model
+        output-path: outputs/transition/moe2ex/inference
+        model-type: MoE
+
+    - infer:
+        data-path: outputs/transition/test_data.csv
+        model-path: outputs/transition/cocoafuse/inference/model
+        output-path: outputs/transition/cocoafuse/inference
+        model-type: CoCoAFusE
+
+    # plotting
+    - plot:
+        data-path: outputs/transition/train_data.csv
+        test-path: outputs/transition/test_data.csv
+        posterior-samples-path: outputs/transition/moe/inference/posterior_samples.csv
+        inference-path: outputs/transition/moe/inference
+        output-path: outputs/transition/moe/plots
+        model-type: MoE
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+
+    - plot:
+        data-path: outputs/transition/train_data.csv
+        test-path: outputs/transition/test_data.csv
+        posterior-samples-path: outputs/transition/moe2ex/inference/posterior_samples.csv
+        inference-path: outputs/transition/moe2ex/inference
+        output-path: outputs/transition/moe2ex/plots
+        model-type: MoE
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+
+    - plot:
+        data-path: outputs/transition/train_data.csv
+        test-path: outputs/transition/test_data.csv
+        posterior-samples-path: outputs/transition/cocoafuse/inference/posterior_samples.csv
+        inference-path: outputs/transition/cocoafuse/inference
+        output-path: outputs/transition/cocoafuse/plots
+        model-type: CoCoAFusE
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0

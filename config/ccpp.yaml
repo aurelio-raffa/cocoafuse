@@ -1,0 +1,162 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        ccpp-dir: outputs/ccpp
+        moe-dir: outputs/ccpp/moe
+        moe-inference-dir: outputs/ccpp/moe/inference
+        moe-plots-dir: outputs/ccpp/moe/plots
+        cocoafuse-dir: outputs/ccpp/cocoafuse
+        cocoafuse-inference-dir: outputs/ccpp/cocoafuse/inference
+        cocoafuse-plots-dir: outputs/ccpp/cocoafuse/plots
+
+    - load:
+        output-path: outputs/ccpp
+        example: ccpp
+        log-target-transform: true
+
+    # MoE
+    - tune: # hyperparameter tuning
+        input-path: outputs/ccpp
+        output-path: outputs/ccpp/moe/inference
+        model-type: MoE
+        trials: 100
+        n-workers: 10
+        cpus-per-worker: 1
+        hold_out: false
+        metric: loo
+        # other parameters to be saved to the configuration
+        theta-sigmas: 2.0
+        sigmas-log-means: 0.4
+        sigmas-log-sigmas: 1.0
+        alpha-a-coef-bias-sigmas: 100
+        max-experts: 5
+
+    # CoCoAFusE
+    - tune: # hyperparameter tuning
+        input-path: outputs/ccpp
+        output-path: outputs/ccpp/cocoafuse/inference
+        model-type: CoCoAFusE
+        trials: 100
+        n-workers: 10
+        cpus-per-worker: 1
+        hold_out: false
+        metric: loo
+        # other parameters to be saved to the configuration
+        theta-sigmas: 2.0
+        sigmas-log-means: 0.4
+        sigmas-log-sigmas: 1.0
+        alpha-a-coef-bias-sigmas: 100
+        beta-a-coef-bias-sigmas: 100
+        max-experts: 5
+
+    # model selection
+    - choose:
+          input-path: outputs/ccpp/moe/inference/trial_history.csv
+          output-path: outputs/ccpp/moe/inference
+          metric: loo
+          metric-se: loo_se
+          select-probability: 0.9
+          show-plots: true
+
+    - choose:
+          input-path: outputs/ccpp/cocoafuse/inference/trial_history.csv
+          output-path: outputs/ccpp/cocoafuse/inference
+          metric: loo
+          metric-se: loo_se
+          select-probability: 0.9
+          show-plots: true
+
+    # fitting
+    - fit:
+        input-path: outputs/ccpp
+        output-path: outputs/ccpp/moe/inference
+        model-type: MoE
+        model-config: outputs/ccpp/moe/inference/pareto_best_parameters.yaml
+        posterior-samples: 5000
+        thinning: 5
+        num-chains: 1
+
+    - fit:
+        input-path: outputs/ccpp
+        output-path: outputs/ccpp/cocoafuse/inference
+        model-type: CoCoAFusE
+        model-config: outputs/ccpp/cocoafuse/inference/pareto_best_parameters.yaml
+        posterior-samples: 5000
+        thinning: 5
+        num-chains: 1
+
+    # TODO: make inference on train for all datasets
+    # inference
+    - infer:
+        data-path: outputs/ccpp/test_data.csv
+        inference-path: outputs/ccpp/moe/inference
+        output-path: outputs/ccpp/moe/inference
+        model-type: MoE
+
+    - infer:
+        data-path: outputs/ccpp/test_data.csv
+        inference-path: outputs/ccpp/cocoafuse/inference
+        output-path: outputs/ccpp/cocoafuse/inference
+        model-type: CoCoAFusE
+
+    # plotting
+    - plot:
+        data-path: outputs/ccpp/train_data.csv
+        test-path: outputs/ccpp/test_data.csv
+        inference-path: outputs/ccpp/moe/inference
+        output-path: outputs/ccpp/moe/plots
+        model-type: MoE
+        display-coordinate: x.AT
+        display-coordinate-index: 0
+        target: y.PE
+        traceplot-legends: false
+        max-display-traces: 10
+        show-plots: true
+
+    - plot:
+        data-path: outputs/ccpp/train_data.csv
+        test-path: outputs/ccpp/test_data.csv
+        inference-path: outputs/ccpp/cocoafuse/inference
+        output-path: outputs/ccpp/cocoafuse/plots
+        model-type: CoCoAFusE
+        display-coordinate: x.AT
+        display-coordinate-index: 0
+        target: y.PE
+        traceplot-legends: false
+        max-display-traces: 10
+        show-plots: true
+
+# TODO: cleanup
+#    - plot:
+#        data-path: outputs/ccpp/train_data.csv
+#        inference-path: outputs/ccpp/cocoafuse/inference
+#        output-path: outputs/ccpp/cocoafuse/plots
+#        test-path: outputs/ccpp/test_data.csv
+#        model-type: CoCoAFusE
+#        display-coordinate: x.AT
+#        second-display-coordinate: x.V
+#        display-coordinate-index: 0
+#        second-display-coordinate-index: 1
+#        target: y.PE
+#        traceplot-legends: false
+#        max-display-traces: 10
+#        show-plots: true
+#
+#    - plot:
+#        data-path: outputs/ccpp/train_data.csv
+#        inference-path: outputs/ccpp/cocoafuse/inference
+#        output-path: outputs/ccpp/cocoafuse/plots
+#        test-path: outputs/ccpp/test_data.csv
+#        model-type: CoCoAFusE
+#        display-coordinate: x.V
+#        display-coordinate-index: 1
+#        target: y.PE
+#        traceplots: false
+#        show-plots: true
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0

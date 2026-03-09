@@ -1,0 +1,198 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        motorcycle-dir: outputs/motorcycle
+        moe-dir: outputs/motorcycle/moe
+        moe-inference-dir: outputs/motorcycle/moe/inference
+        moe-plots-dir: outputs/motorcycle/moe/plots
+        cocoafuse-dir: outputs/motorcycle/cocoafuse
+        cocoafuse-inference-dir: outputs/motorcycle/cocoafuse/inference
+        cocoafuse-plots-dir: outputs/motorcycle/cocoafuse/plots
+
+    - load:
+        output-path: outputs/motorcycle
+        example: motorcycle
+        figsize-x: 6
+        figsize-y: 3.5
+
+    # fitting
+    - fit:
+        input-path: outputs/motorcycle
+        output-path: outputs/motorcycle/moe/inference
+        model-type: MoE
+        feature-prefix: x
+        target-prefix: y
+        posterior-samples: 4000
+        thinning: 4
+        num-chains: 4
+        quiet: false
+        n-experts: 3
+        formulation: heteroschedastic
+        feature-degree: 3
+        degree: 2
+        theta-means: "[
+            [0.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0],
+            [20.0, -150.0, 350.0, -250.0]
+        ]"
+        theta-sigmas: "[
+            [1.0, 0.001, 0.001, 0.001],
+            [1.0, 0.001, 0.001, 0.001],
+            [0.5, 2.0, 2.5, 2.5]
+        ]"
+        alphas-coef-means: "[
+            [27.5, -100.0, 0.0],
+            [-60.0, 100.0, 0.0],
+            [0.0, 0.0, 0.0]
+        ]"
+        alphas-coef-sigmas: 0.5
+        sigmas-log-means-low: -5.0
+        sigmas-log-means-high: -1.0
+        sigmas-log-sigmas: 0.2
+        fit-expert-intercept: true
+        iter-warmup: 200
+        max-treedepth: 15
+        adapt-delta: 0.9
+
+    - fit:
+        input-path: outputs/motorcycle
+        output-path: outputs/motorcycle/cocoafuse/inference
+        model-type: CoCoAFusE
+        feature-prefix: x
+        target-prefix: y
+        posterior-samples: 4000
+        thinning: 4
+        num-chains: 4
+        quiet: false
+        n-experts: 3
+        formulation: heteroschedastic
+        feature-degree: 3
+        degree: 2
+        theta-means: "[
+            [0.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0],
+            [20.0, -150.0, 350.0, -250.0]
+        ]"
+        theta-sigmas: "[
+            [1.0, 0.001, 0.001, 0.001],
+            [1.0, 0.001, 0.001, 0.001],
+            [0.5, 2.0, 2.5, 2.5]
+        ]"
+        alphas-coef-means: "[
+            [27.5, -100.0, 0.0],
+            [-60.0, 100.0, 0.0],
+            [0.0, 0.0, 0.0]
+        ]"
+        alphas-coef-sigmas: 0.5
+        betas-coef-means: "[14.0, -90.0, 100.0]"
+        betas-coef-bias-sigmas: 0.5
+        sigmas-log-means-low: -5.0
+        sigmas-log-means-high: -1.0
+        sigmas-log-sigmas: 0.2
+        fit-expert-intercept: true
+        iter-warmup: 200
+        max-treedepth: 15
+        adapt-delta: 0.9
+
+    # evaluation
+    - evaluate:
+        data-path: outputs/motorcycle/test_data.csv
+        model-type: MoE
+        model-path: outputs/motorcycle/moe/inference/model
+        output-path: outputs/motorcycle/moe/inference
+        feature-prefix: x
+        target-prefix: y
+
+    - evaluate:
+        data-path: outputs/motorcycle/test_data.csv
+        model-type: CoCoAFusE
+        model-path: outputs/motorcycle/cocoafuse/inference/model
+        output-path: outputs/motorcycle/cocoafuse/inference
+        feature-prefix: x
+        target-prefix: y
+
+    # inference
+    - infer:
+        data-path: outputs/motorcycle/test_data.csv
+        model-path: outputs/motorcycle/moe/inference/model
+        output-path: outputs/motorcycle/moe/inference
+        feature-prefix: x
+        sort-coordinate: false
+        display-coordinate-index: 0
+        query_samples: 2000
+        model-type: MoE
+
+    - infer:
+        data-path: outputs/motorcycle/test_data.csv
+        model-path: outputs/motorcycle/cocoafuse/inference/model
+        output-path: outputs/motorcycle/cocoafuse/inference
+        feature-prefix: x
+        sort-coordinate: false
+        display-coordinate-index: 0
+        query_samples: 2000
+        model-type: CoCoAFusE
+
+    # plotting
+    - plot:
+        data-path: outputs/motorcycle/train_data.csv
+        inference-path: outputs/motorcycle/moe/inference
+        test-path: outputs/motorcycle/test_data.csv
+        posterior-samples-path: outputs/motorcycle/moe/inference/posterior_samples.csv
+        output-path: outputs/motorcycle/moe/plots
+        model-type: MoE
+        display-coordinate: x.times
+        display-coordinate-index: 0
+        heatmap-bins: 1000
+        gaussian-smoothing: true
+        blur-sigma: 0.2
+        sort-coordinate: false
+        feature-prefix: x
+        target-prefix: y
+        target: y.accel
+        x-name: Time
+        y-name: Acceleration
+        true-data-lineplot: false
+        traceplot-legends: true
+        show-train: true
+        show-plots: true
+        range-margin: 0.6
+        figsize-x: 6
+        figsize-y: 3.5
+
+    # plotting
+    - plot:
+        data-path: outputs/motorcycle/train_data.csv
+        inference-path: outputs/motorcycle/cocoafuse/inference
+        test-path: outputs/motorcycle/test_data.csv
+        posterior-samples-path: outputs/motorcycle/cocoafuse/inference/posterior_samples.csv
+        output-path: outputs/motorcycle/cocoafuse/plots
+        model-type: CoCoAFusE
+        display-coordinate: x.times
+        display-coordinate-index: 0
+        heatmap-bins: 1000
+        gaussian-smoothing: true
+        blur-sigma: 0.2
+        sort-coordinate: false
+        feature-prefix: x
+        target-prefix: y
+        target: y.accel
+        x-name: Time
+        y-name: Acceleration
+        true-data-lineplot: false
+        traceplot-legends: true
+        show-train: true
+        show-plots: true
+        range-margin: 0.6
+        figsize-x: 6
+        figsize-y: 3.5
+
+#    # TODO: phase-space plots at fixed values for the input (dependency plots)
+## TODO: separate beta from alphas
+
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0

@@ -1,0 +1,46 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+numpy = "~=1.21.5"
+scipy = "~=1.10.1"
+pandas = "~=1.4.0"
+matplotlib = "~=3.5.1"
+openpyxl = "~=3.0.9"
+lxml = "~=4.8.0"
+PyYAML = "~=6.0"
+seaborn = "*"
+pyarrow = "*"
+fastparquet = "*"
+fire = "~=0.4.0"
+scikit-learn = "~=1.0.2"
+colorcet = "*"
+pynumdiff = "*"
+hyperopt = "*"
+tqdm = "*"
+mlflow = "~=1.23.1"
+protobuf = "~=3.19.0"
+pyaml_env = "*"
+cmdstanpy = "==1.1.0"
+mat73 = "*"
+cvxpy = "*"
+Mosek = "*"
+xarray = "*"
+arviz = "*"
+"ray[tune]" = "*"
+bayesian-optimization = "*"
+optuna = "*"
+paretoset = "*"
+plotly = "5.19.0"
+kaleido = "*"
+ipython = "*"
+nbformat = "==4.2.0"
+smogn = "*"
+
+[dev-packages]
+
+[requires]
+python_version = "3.8"
+python_full_version = "3.8.15"

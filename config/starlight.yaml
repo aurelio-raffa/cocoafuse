@@ -1,0 +1,195 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        starlight-dir: outputs/starlight
+        moe-dir: outputs/starlight/moe
+        moe-inference-dir: outputs/starlight/moe/inference
+        moe-trajectory-inference-dir: outputs/starlight/moe/inference/trajectory
+        moe-grid-inference-dir: outputs/starlight/moe/inference/grid
+        moe-plots-dir: outputs/starlight/moe/plots
+        moe-trajectory-plots-dir: outputs/starlight/moe/plots/trajectory
+        moe-grid-plots-dir: outputs/starlight/moe/plots/grid
+        cocoafuse-dir: outputs/starlight/cocoafuse
+        cocoafuse-inference-dir: outputs/starlight/cocoafuse/inference
+        cocoafuse-trajectory-inference-dir: outputs/starlight/cocoafuse/inference/trajectory
+        cocoafuse-grid-inference-dir: outputs/starlight/cocoafuse/inference/grid
+        cocoafuse-plots-dir: outputs/starlight/cocoafuse/plots
+        cocoafuse-trajectory-plots-dir: outputs/starlight/cocoafuse/plots/trajectory
+        cocoafuse-grid-plots-dir: outputs/starlight/cocoafuse/plots/grid
+
+    - load:
+        output-path: outputs/starlight
+        example: StarLightCurves
+        max_train: 50
+        max_test: 50
+        thin: 16
+
+    # hyperparameter tuning
+    - tune:
+        input-path: outputs/starlight
+        output-path: outputs/starlight/moe/inference
+        model-type: MoE
+        trials: 100
+        posterior-samples: 200
+        n-workers: 12
+        cpus-per-worker: 1
+        hold_out: false
+        metric: loo
+        # hyperparameter space
+        n-experts-ub: 5
+        feature-degree-ub: 3
+        # other parameters to be saved to the configuration
+        theta-means: 0.0
+        theta-sigmas: 0.1
+        sigmas-log-means: -1.0
+        sigmas-log-sigmas: 1.0
+        alpha-a-coef-bias-sigmas: 100
+
+    - tune: # hyperparameter tuning
+        input-path: outputs/starlight
+        output-path: outputs/starlight/cocoafuse/inference
+        model-type: CoCoAFusE
+        trials: 100
+        posterior-samples: 200
+        n-workers: 12
+        cpus-per-worker: 1
+        hold_out: false
+        metric: loo
+        # hyperparameter space
+        n-experts-ub: 5
+        feature-degree-ub: 3
+        # other parameters to be saved to the configuration
+        theta-means: 0.0
+        theta-sigmas: 0.1
+        sigmas-log-means: -1.0
+        sigmas-log-sigmas: 1.0
+        alpha-a-coef-bias-sigmas: 100
+        beta-a-coef-bias-sigmas: 100
+
+    # model selection
+    - choose:
+        input-path: outputs/starlight/moe/inference/trial_history.csv
+        output-path: outputs/starlight/moe/inference
+        metric: loo
+        metric-se: loo_se
+        select-probability: 0.9
+        show-plots: true
+
+    - choose:
+        input-path: outputs/starlight/cocoafuse/inference/trial_history.csv
+        output-path: outputs/starlight/cocoafuse/inference
+        metric: loo
+        metric-se: loo_se
+        select-probability: 0.9
+        show-plots: true
+
+    # fitting
+    - fit:
+        input-path: outputs/starlight
+        output-path: outputs/starlight/moe/inference
+        model-type: MoE
+        feature-prefix: in
+        target-prefix: out
+        model-config: outputs/starlight/moe/inference/pareto_best_parameters.yaml
+        posterior-samples: 5000
+        thinning: 5
+        num-chains: 1
+
+    - fit:
+        input-path: outputs/starlight
+        output-path: outputs/starlight/cocoafuse/inference
+        model-type: CoCoAFusE
+        feature-prefix: in
+        target-prefix: out
+        model-config: outputs/starlight/cocoafuse/inference/pareto_best_parameters.yaml
+        posterior-samples: 5000
+        thinning: 5
+        num-chains: 1
+
+    # inference
+    - infer:    # on trajectories
+        data-path: outputs/starlight/test_data.csv
+        model-path: outputs/starlight/moe/inference
+        output-path: outputs/starlight/moe/inference/trajectory
+        mode: trajectories
+        id_label: id
+        time_coordinate: t
+        model-type: MoE
+        display-draws: 1000
+        
+    - infer:    # on the y, y_dot grid for 3d plotting
+        data-path: outputs/starlight/test_data.csv
+        model-path: outputs/starlight/moe/inference
+        output-path: outputs/starlight/moe/inference/grid
+        mode: grid
+        model-type: MoE
+        display-draws: 1000
+        
+    - infer: # on trajectories
+        data-path: outputs/starlight/test_data.csv
+        model-path: outputs/starlight/cocoafuse/inference
+        output-path: outputs/starlight/cocoafuse/inference/trajectory
+        mode: trajectories
+        id_label: id
+        time_coordinate: t
+        model-type: CoCoAFusE
+        display-draws: 1000
+
+    - infer: # on the y, y_dot grid for 3d plotting
+        data-path: outputs/starlight/test_data.csv
+        model-path: outputs/starlight/cocoafuse/inference
+        output-path: outputs/starlight/cocoafuse/inference/grid
+        mode: grid
+        model-type: CoCoAFusE
+        display-draws: 1000
+
+    # plotting
+    - plot:
+        data-path: outputs/starlight/train_data.csv
+        inference-path: outputs/starlight/moe/inference/trajectory
+        model-path: outputs/starlight/moe/inference
+        output-path: outputs/starlight/moe/plots/trajectory
+        test-path: outputs/starlight/test_data.csv
+        model-type: MoE
+        display-coordinate: t
+        display-coordinate-index:
+        target: y.ydd
+        traceplots: true
+        show-plots: true
+        true-data-lineplot: true
+        mode: trajectories
+        id-label: id
+        time_coordinate: t
+        
+    - plot:
+        data-path: outputs/starlight/train_data.csv
+        inference-path: outputs/starlight/cocoafuse/inference/trajectory
+        model-path: outputs/starlight/cocoafuse/inference
+        output-path: outputs/starlight/cocoafuse/plots/trajectory
+        test-path: outputs/starlight/test_data.csv
+        model-type: CoCoAFusE
+        display-coordinate: t
+        display-coordinate-index:
+        target: y.ydd
+        traceplots: true
+        show-plots: true
+        true-data-lineplot: true
+        mode: trajectories
+        id-label: id
+        time_coordinate: t
+
+    # more visualizations
+    - explain:
+        data-path: outputs/starlight/train_data.csv
+        inference-path: outputs/starlight/cocoafuse/inference/grid
+        output-path: outputs/starlight/cocoafuse/plots/grid
+        model-type: CoCoAFusE
+        target: y.ydd
+
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0

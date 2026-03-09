@@ -1,0 +1,176 @@
+project_uri: 'src/examples'                                                         # the path of the directory where each stage scrip is saved
+log_artifacts: false                                                                # whether to log the output file/directory as artifact
+log_models: false                                                                   # whether to log the output model
+
+stages:
+    - setup:                                                                        # creates the necessary folders to store intermediate results
+        outputs-dir: outputs
+        switch-dir: outputs/switch
+        moe-dir: outputs/switch/moe
+        moe-inference-dir: outputs/switch/moe/inference
+        moe-plots-dir: outputs/switch/moe/plots
+        cocoafuse-dir: outputs/switch/cocoafuse
+        cocoafuse-inference-dir: outputs/switch/cocoafuse/inference
+        cocoafuse-plots-dir: outputs/switch/cocoafuse/plots
+
+    - generate:
+        output-path: outputs/switch
+        n: 1000 # TODO: increase number of instances
+        example: switch
+        figsize-x: 6
+        figsize-y: 3.5
+
+    # tuning
+    - tune: # hyperparameter tuning on the n. of experts
+        input-path: outputs/switch
+        output-path: outputs/switch/moe/inference
+        model-type: MoE
+        trials: 6
+        hold-out: false
+        metric: loo
+        n-workers: 3
+        cpus-per-worker: 4
+        num-chains: 4
+        # tuning options
+        n-experts-ub: 3
+        degree-ub: 3
+        n-experts-grid-search: true
+        degree-grid-search: true
+        # fixed parameters (to be saved to the configuration)
+        formulation: homoschedastic
+        feature-degree: 1
+        theta-bias-means-low: -5
+        theta-bias-means-high: 5
+        sigmas-log-means: -1.3
+        sigmas-log-sigmas: 0.1
+        embedding: PolynomialFeatures
+        iter-warmup: 50
+        max-treedepth: 15
+        adapt-delta: 0.9
+        init-method: pmle
+
+    - tune: # hyperparameter tuning on the n. of experts
+        input-path: outputs/switch
+        output-path: outputs/switch/cocoafuse/inference
+        model-type: CoCoAFusE
+        trials: 6
+        hold-out: false
+        metric: loo
+        n-workers: 3
+        cpus-per-worker: 4
+        num-chains: 4
+        # tuning options
+        n-experts-ub: 3
+        degree-ub: 3
+        n-experts-grid-search: true
+        degree-grid-search: true
+        # fixed parameters (to be saved to the configuration)
+        formulation: homoschedastic
+        feature-degree: 1
+        theta-bias-means-low: -5
+        theta-bias-means-high: 5
+        sigmas-log-means: -1.3
+        sigmas-log-sigmas: 0.1
+        embedding: PolynomialFeatures
+        iter-warmup: 50
+        max-treedepth: 15
+        adapt-delta: 0.9
+        init-method: pmle
+
+    # model selection
+    - choose:
+        input-path: outputs/switch/moe/inference/trial_history.csv
+        output-path: outputs/switch/moe/inference
+        metric: loo
+        metric-se: loo_se
+        select-probability: 0.5
+        clip-to-pareto: false
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+        filters: "{\"max\": {\"rhat\": 1.1, \"divergences\": 0}, \"min\": {\"bfmi\": 0.3}}"
+
+    - choose:
+        input-path: outputs/switch/cocoafuse/inference/trial_history.csv
+        output-path: outputs/switch/cocoafuse/inference
+        metric: loo
+        metric-se: loo_se
+        select-probability: 0.5
+        clip-to-pareto: false
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+        filters: "{\"max\": {\"rhat\": 1.1, \"divergences\": 0}, \"min\": {\"bfmi\": 0.3}}"
+
+    # fitting
+    - fit:
+        input-path: outputs/switch
+        output-path: outputs/switch/moe/inference
+        model-type: MoE
+        model-config: outputs/switch/moe/inference/pareto_best_parameters.yaml
+        posterior-samples: 4000
+        thinning: 1
+        num-chains: 4
+        quiet: false
+
+    - fit:
+        input-path: outputs/switch
+        output-path: outputs/switch/cocoafuse/inference
+        model-type: CoCoAFusE
+        model-config: outputs/switch/cocoafuse/inference/pareto_best_parameters.yaml
+        posterior-samples: 4000
+        thinning: 1
+        num-chains: 4
+        quiet: false
+
+    # evaluation
+    - evaluate:
+        data-path: outputs/switch/test_data.csv
+        model-type: MoE
+        model-path: outputs/switch/moe/inference/model
+        output-path: outputs/switch/moe/inference
+
+    - evaluate:
+        data-path: outputs/switch/test_data.csv
+        model-type: CoCoAFusE
+        model-path: outputs/switch/cocoafuse/inference/model
+        output-path: outputs/switch/cocoafuse/inference
+
+    # inference
+    - infer:
+        data-path: outputs/switch/test_data.csv
+        model-path: outputs/switch/moe/inference/model
+        output-path: outputs/switch/moe/inference
+        model-type: MoE
+
+    - infer:
+        data-path: outputs/switch/test_data.csv
+        model-path: outputs/switch/cocoafuse/inference/model
+        output-path: outputs/switch/cocoafuse/inference
+        model-type: CoCoAFusE
+
+    # plotting
+    - plot:
+        data-path: outputs/switch/train_data.csv
+        test-path: outputs/switch/test_data.csv
+        posterior-samples-path: outputs/switch/moe/inference/posterior_samples.csv
+        inference-path: outputs/switch/moe/inference
+        output-path: outputs/switch/moe/plots
+        model-type: MoE
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+
+    - plot:
+        data-path: outputs/switch/train_data.csv
+        test-path: outputs/switch/test_data.csv
+        posterior-samples-path: outputs/switch/cocoafuse/inference/posterior_samples.csv
+        inference-path: outputs/switch/cocoafuse/inference
+        output-path: outputs/switch/cocoafuse/plots
+        model-type: CoCoAFusE
+        show-plots: true
+        figsize-x: 6
+        figsize-y: 3.5
+
+tags:                                                                               # tags to be applied to the run
+    version: 1.0
